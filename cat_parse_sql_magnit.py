@@ -34,7 +34,7 @@ def get_driver():
         os.makedirs(user_data_dir)
     options.add_argument(f"--user-data-dir={user_data_dir}")
     options.add_argument("--profile-directory=Mike")
-    # options.add_argument(f"--proxy-server={proxy_url}")
+    options.add_argument(f"--proxy-server={proxy_url}")
     driver = uc.Chrome(options=options, version_main=CHROMIUM_VERSION)
     return driver
 

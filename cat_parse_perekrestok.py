@@ -46,11 +46,36 @@ def wait_for_element(driver, class_name: str):
     except TimeoutException:
         return False
 
+CARD_SELECTOR = '[itemprop="itemListElement"]'
+
+def _count_cards(driver) -> int:
+    return len(driver.find_elements(By.CSS_SELECTOR, CARD_SELECTOR))
+
+def _scroll_load_all_cards(driver, wait_sec: float = 1.5, max_scrolls: int = 80) -> int:
+    """Scroll until card count stops growing, then return final count."""
+    prev_count = _count_cards(driver)
+    for _ in range(max_scrolls):
+        driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
+        time.sleep(wait_sec)
+        try:
+            WebDriverWait(driver, 10).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, CARD_SELECTOR))
+            )
+        except TimeoutException:
+            break
+        count = _count_cards(driver)
+        print(f"cards loaded: {count}")
+        time.sleep(5)
+        if count > 0 and count == prev_count:
+            break
+        prev_count = count
+    return prev_count
+
 def perekrestok_parse_category(url: str) -> str:
     blocks = {}
     try:
         driver.get(url)
-        WebDriverWait(driver, 20).until(EC.presence_of_all_elements_located((By.CLASS_NAME, "product-card__price")))
+        WebDriverWait(driver, 20).until(EC.presence_of_all_elements_located((By.CSS_SELECTOR, '[itemprop="priceSpecification"]')))
     except (Exception, TimeoutException) as e:
         print(f"TimeoutException {url}: {type(e).__name__}: {repr(e)}")
         if "xpvnsulc" in driver.current_url:
@@ -60,12 +85,13 @@ def perekrestok_parse_category(url: str) -> str:
         try:
             driver.get(url)
             time.sleep(1)
-            WebDriverWait(driver, 20).until(EC.presence_of_all_elements_located((By.CLASS_NAME, "product-card__price")))
+            WebDriverWait(driver, 20).until(EC.presence_of_all_elements_located((By.CSS_SELECTOR, '[itemprop="priceSpecification"]')))
         except TimeoutException:
             print(f"TimeoutException {url}: {type(e).__name__}: {repr(e)}")
             return blocks
     time.sleep(1)
     print(url)
+    _scroll_load_all_cards(driver)
     html = driver.page_source
     page_blocks = perekrestok_parse_category_page(html)
     if page_blocks:
@@ -76,32 +102,27 @@ def perekrestok_parse_category(url: str) -> str:
 def perekrestok_parse_category_page(html: str) -> str:
     page_blocks = {}
     soup = BeautifulSoup(html, "html.parser")
-    cards = soup.find_all("div", class_="product-card-wrapper")
+    cards = soup.find_all("div", attrs={"itemprop": "itemListElement"})
     for card in cards:
         try:
-            link_el = card.find("a", class_="product-card__title")
+            link_el = card.find("a", href=True)
             link_text = link_el.get("href", "") if link_el else ""
             link = PEREKRESTOK_URL + link_text if link_text else ""
             article = link_text.split("-")[-1] if link_text else None
-            name_el = card.find("a", class_="product-card__title-link")
+            name_el = card.find("p", attrs={"data-qa": "product-card-title"})
             name_text = name_el.get_text(strip=True) if name_el else ""
-            price_el = card.find("div", class_="price-new")
+            prices = card.find_all("meta", attrs={"itemprop": "price"})
             price_text = None
-            if price_el:
-                texts = list(price_el.stripped_strings)
-                if texts:
-                    price = texts[1] if len(texts) > 1 else texts[0]
-                    price_text = price.replace('\xa0', '').replace(',', '.').replace('₽', '').strip()
             discount_text = None
-            discount_el = card.find("div", class_="price-old")
-            if discount_el:
-                texts = list(discount_el.stripped_strings)
-                if texts:
-                    discount = texts[1] if len(texts) > 1 else texts[0]
-                    discount_text = discount.replace('\xa0', '').replace(',', '.').replace('₽', '').strip()
+            if len(prices) == 2:
+                discount_text = prices[0].get("content")
+                price_text = prices[1].get("content")
+            elif len(prices) == 1:
+                price_text = prices[0].get("content")
             if not accept_or_discard(link, name_text, price_text, article, "Перекресток"):
                 continue
             page_blocks[link] = [name_text, price_text, discount_text, article]
+            print(link, name_text, price_text, discount_text, article)
         except Exception as e:
             print(e)
             continue
@@ -174,36 +195,20 @@ def test_write_to_csv(blocks: dict, filename: str):
         for url, (name, price, discount, article) in blocks.items():
             writer.writerow([url, name, price, discount, article])
 
-def wait_until_challenge_cleared(driver, timeout=120):
-    WebDriverWait(driver, timeout).until(lambda d: "xpvnsulc" not in (d.current_url or "").lower())
-
-def defeat_perekrestok_pyaterochka_robot_protection(driver, url):
-    driver.get(url)
-    if "xpvnsulc" in driver.current_url:
-        print("Captcha/challenge detected. Solve it in browser; script will auto-continue.")
-        wait_until_challenge_cleared(driver, timeout=180)
-        time.sleep(2)
-
 if __name__ == "__main__":
     today = datetime.now().strftime(DATE_FMT)
     driver = get_driver()
     time.sleep(1)
-    driver.get("https://www.google.com")
-    time.sleep(3)
     conn = psycopg2.connect(DATABASE_URL)
-    for i in range(1):
-        defeat_perekrestok_pyaterochka_robot_protection(driver, PEREKRESTOK_URL)
-        time.sleep(5)
+    input("Open perekrestok.ru manually in the browser, then press Enter to start parsing...")
     try:
         shop = "Перекресток"
         count = 0
         for category in PEREKRESTOK_FOOD_CATEGORIES_DICT.keys():
-            if count > 0 and count % 10 == 0:
-                time.sleep(randint(700, 800))
             cat_label = PEREKRESTOK_FOOD_CATEGORIES_DICT[category]
             blocks = perekrestok_parse_category(category)
             count += 1
-            time.sleep(randint(10, 20))
+            time.sleep(randint(60, 70))
             if blocks:
                 update_or_append_products_sql(conn, blocks, today, shop, cat_label)
     finally:
