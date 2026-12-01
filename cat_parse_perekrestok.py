@@ -13,6 +13,7 @@ from parse_qc import accept_or_discard
 from dotenv import load_dotenv
 import csv
 import uuid
+import random
 from random import randint
 
 load_dotenv()
@@ -57,15 +58,18 @@ def _scroll_load_all_cards(driver, wait_sec: float = 1.5, max_scrolls: int = 80)
     for _ in range(max_scrolls):
         driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
         time.sleep(wait_sec)
+        # Scroll back up a bit so lazy-load does not fire too aggressively
+        driver.execute_script("window.scrollBy(0, -800);")
+        time.sleep(wait_sec)
         try:
             WebDriverWait(driver, 10).until(
                 EC.presence_of_element_located((By.CSS_SELECTOR, CARD_SELECTOR))
             )
         except TimeoutException:
             break
+        time.sleep(5)
         count = _count_cards(driver)
         print(f"cards loaded: {count}")
-        time.sleep(5)
         if count > 0 and count == prev_count:
             break
         prev_count = count
@@ -121,8 +125,7 @@ def perekrestok_parse_category_page(html: str) -> str:
                 price_text = prices[0].get("content")
             if not accept_or_discard(link, name_text, price_text, article, "Перекресток"):
                 continue
-            page_blocks[link] = [name_text, price_text, discount_text, article]
-            print(link, name_text, price_text, discount_text, article)
+            page_blocks[link] = [name_text, price_text, discount_text, article] 
         except Exception as e:
             print(e)
             continue
@@ -204,13 +207,17 @@ if __name__ == "__main__":
     try:
         shop = "Перекресток"
         count = 0
-        for category in PEREKRESTOK_FOOD_CATEGORIES_DICT.keys():
+        categories = list(PEREKRESTOK_FOOD_CATEGORIES_DICT.keys())
+        random.shuffle(categories)
+        for category in categories:
             cat_label = PEREKRESTOK_FOOD_CATEGORIES_DICT[category]
             blocks = perekrestok_parse_category(category)
             count += 1
-            time.sleep(randint(60, 70))
+            print(f"category {count}: {category}")
             if blocks:
                 update_or_append_products_sql(conn, blocks, today, shop, cat_label)
+            if count < len(categories) - 1:
+                time.sleep(randint(180, 240))
     finally:
         conn.close()
         driver.quit()

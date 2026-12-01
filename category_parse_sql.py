@@ -91,11 +91,16 @@ def get_auchan_category_list() -> list:
     return links
 
 def lenta_parse_category(url: str) -> str:
+    blocks = {}
     driver.get(url)
     time.sleep(1)
-    WebDriverWait(driver, 15).until(
-        EC.presence_of_element_located((By.CSS_SELECTOR, ".main-price .view-price-rubles"))
-    )
+    try:
+        WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, ".main-price .view-price-rubles"))
+        )
+    except TimeoutException:
+        print(f"TimeoutException (page not loaded): {url}")
+        return blocks
     try:
         WebDriverWait(driver, 15).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, ".pagination-nav"))
@@ -111,7 +116,6 @@ def lenta_parse_category(url: str) -> str:
         links = soup.select(".pagination-nav .list__link")
         numbers = [int(el.get_text(strip=True)) for el in links if el.get_text(strip=True).isdigit()]
         last_page = max(numbers) if numbers else 1
-    blocks = {}
     page_blocks = lenta_parse_category_page(html)
     if page_blocks:
         blocks.update(page_blocks)
@@ -122,14 +126,15 @@ def lenta_parse_category(url: str) -> str:
         url = f"{base_url}/page/{page}/"
         driver.get(url)
         time.sleep(3)
-        WebDriverWait(driver, 15).until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, ".main-price .view-price-rubles"))
-        )
-        html = driver.page_source
         try:
-            page_blocks = lenta_parse_category_page(html)
+            WebDriverWait(driver, 15).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, ".main-price .view-price-rubles"))
+            )
         except TimeoutException:
+            print(f"TimeoutException (page not loaded): {url}")
             continue
+        html = driver.page_source
+        page_blocks = lenta_parse_category_page(html)
         if page_blocks:
             blocks.update(page_blocks)
         print(url)

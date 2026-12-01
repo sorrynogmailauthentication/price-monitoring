@@ -25,3 +25,5 @@ credentials.json
 schema.sql
 stamp_watermark_pictures.py
 linkedin_parse_job_desk.py
+cheapest_essentials.xlsx
+export_cheapest_essentials.py
