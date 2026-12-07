@@ -155,7 +155,7 @@ def lenta_parse_category_page(html: str) -> str:
     for card in cards:
         article = None
         name_el = card.find("span", class_="card-name_content")
-        name_appendix_el = card.find("p", class_="card-name_package")
+        name_appendix_el = card.find("span", class_="card-name_package")
         name_text = name_el.get_text(strip=True) if name_el else ""
         name_appendix_text = name_appendix_el.get_text(strip=True) if name_appendix_el else ""
         name_text = f"{name_text} {name_appendix_text}".strip()
