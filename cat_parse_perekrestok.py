@@ -36,7 +36,7 @@ def get_driver():
         os.makedirs(user_data_dir)
     options.add_argument(f"--user-data-dir={user_data_dir}")
     options.add_argument("--profile-directory=Default")
-    options.add_argument(f"--proxy-server={proxy_url}")
+    # options.add_argument(f"--proxy-server={proxy_url}")
     driver = uc.Chrome(options=options, version_main=CHROMIUM_VERSION)
     return driver
 
@@ -55,6 +55,7 @@ def _count_cards(driver) -> int:
 def _scroll_load_all_cards(driver, wait_sec: float = 1.5, max_scrolls: int = 80) -> int:
     """Scroll until card count stops growing, then return final count."""
     prev_count = _count_cards(driver)
+    stable_rounds = 0
     for _ in range(max_scrolls):
         driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
         time.sleep(wait_sec)
@@ -67,11 +68,15 @@ def _scroll_load_all_cards(driver, wait_sec: float = 1.5, max_scrolls: int = 80)
             )
         except TimeoutException:
             break
-        time.sleep(5)
+        time.sleep(7)
         count = _count_cards(driver)
         print(f"cards loaded: {count}")
         if count > 0 and count == prev_count:
-            break
+            stable_rounds += 1
+            if stable_rounds >= 3:
+                break
+        else:
+            stable_rounds = 0
         prev_count = count
     return prev_count
 
@@ -217,7 +222,7 @@ if __name__ == "__main__":
             if blocks:
                 update_or_append_products_sql(conn, blocks, today, shop, cat_label)
             if count < len(categories) - 1:
-                time.sleep(randint(180, 240))
+                time.sleep(randint(360, 370))
     finally:
         conn.close()
         driver.quit()
