@@ -158,12 +158,10 @@ def magnit_parse_category_page(html: str) -> str:
         price_el = card.find("span", class_="unit-catalog-product-preview-prices__regular")
         price = None
         if price_el:
-            price_span = price_el.find("span")
-            if price_span:
-                price = price_span.get_text(strip=True).split("\u200a")[0]
+            price = price_el.get_text(strip=True).split("\u200a")[0]
         discount_el = card.find("span", class_="unit-catalog-product-preview-prices__sale")
         if discount_el:
-            discount = discount_el.find("span").get_text(strip=True).split("\u200a")[0]
+            discount = discount_el.get_text(strip=True).split("\u200a")[0]
         else:
             discount = None
         if not accept_or_discard(link, name, price, article, "Магнит"):

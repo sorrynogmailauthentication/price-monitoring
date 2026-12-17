@@ -36,7 +36,7 @@ def get_driver():
         os.makedirs(user_data_dir)
     options.add_argument(f"--user-data-dir={user_data_dir}")
     options.add_argument("--profile-directory=Default")
-    # options.add_argument(f"--proxy-server={proxy_url}")
+    options.add_argument(f"--proxy-server={proxy_url}")
     driver = uc.Chrome(options=options, version_main=CHROMIUM_VERSION)
     return driver
 
@@ -51,6 +51,14 @@ CARD_SELECTOR = '[itemprop="itemListElement"]'
 
 def _count_cards(driver) -> int:
     return len(driver.find_elements(By.CSS_SELECTOR, CARD_SELECTOR))
+
+def _click_try_again_button(driver):
+    try:
+        try_again_button = driver.find_element(By.CSS_SELECTOR, '[data-kit-qa="placeholder-catalog-pagination-error-secondary-button"]')
+        try_again_button.click()
+        return True
+    except Exception:
+        return False
 
 def _scroll_load_all_cards(driver, wait_sec: float = 1.5, max_scrolls: int = 80) -> int:
     """Scroll until card count stops growing, then return final count."""
@@ -68,13 +76,17 @@ def _scroll_load_all_cards(driver, wait_sec: float = 1.5, max_scrolls: int = 80)
             )
         except TimeoutException:
             break
-        time.sleep(7)
+        time.sleep(8)
         count = _count_cards(driver)
         print(f"cards loaded: {count}")
         if count > 0 and count == prev_count:
             stable_rounds += 1
             if stable_rounds >= 3:
-                break
+                if _click_try_again_button(driver):
+                    stable_rounds = 0
+                    continue
+                else:
+                    break
         else:
             stable_rounds = 0
         prev_count = count
@@ -222,7 +234,7 @@ if __name__ == "__main__":
             if blocks:
                 update_or_append_products_sql(conn, blocks, today, shop, cat_label)
             if count < len(categories) - 1:
-                time.sleep(randint(360, 370))
+                time.sleep(randint(400, 420))
     finally:
         conn.close()
         driver.quit()
